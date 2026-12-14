@@ -3,6 +3,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+export LAB_PORT="${LAB_PORT:-25340}"
 
 if ! command -v python3 >/dev/null 2>&1; then
   echo "ERROR: python3 が必要です" >&2
