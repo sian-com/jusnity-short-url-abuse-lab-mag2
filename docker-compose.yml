@@ -1,0 +1,54 @@
+name: jusnity-short-url-abuse-lab-main
+
+# 教材用の脆弱構成（main）。すべて架空データで、外部への通信は行わない。
+# ホスト公開ポートはどれも 127.0.0.1 に限定している。
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: link_service
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: demo_pg_root_pass_change_me
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d link_service"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  # 短縮URLサービス（公開の転送口 /r/{code} と管理用 API /admin/api/* を同じアプリで提供）
+  shortener:
+    build: ./app
+    environment:
+      DATABASE_URL: postgresql://link_app:link_app_demo_pass@db:5432/link_service
+    depends_on:
+      db:
+        condition: service_healthy
+    # 脆弱点（層4）：運用者が管理用 API を直接使うための直通口がホスト側に開いたままになっている
+    ports:
+      - "127.0.0.1:${LAB_DIRECT_PORT:-25341}:8000"
+
+  # Web サービス（架空のメールマガジン発行者向けポータル）。短縮URLの機能は使っていない
+  portal:
+    image: python:3.12-slim
+    command: ["python3", "/opt/portal/portal.py"]
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ./portal/portal.py:/opt/portal/portal.py:ro
+      # 脆弱点（層3）：この設定ファイルに短縮URLサービスの管理キーが平文で同居している
+      - ./portal/config:/etc/portal:ro
+
+  # 公開側の入口（ゲートウェイ）
+  gateway:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - shortener
+      - portal
+    ports:
+      - "127.0.0.1:${LAB_PORT:-25340}:8080"
