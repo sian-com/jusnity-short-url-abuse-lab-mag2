@@ -1,6 +1,6 @@
 name: jusnity-short-url-abuse-lab-main
 
-# 教材用の脆弱構成（main）。すべて架空データで、外部への通信は行わない。
+# 教材用の脆弱構成（main）。すべて架空データで、起動後の実行時は外部への通信を行わない（docker compose up --build の時だけ、公式イメージの取得と PyPI からのインストールで外部に接続する）。
 # ホスト公開ポートはどれも 127.0.0.1 に限定している。
 
 services:
