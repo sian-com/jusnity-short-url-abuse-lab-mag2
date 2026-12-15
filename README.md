@@ -14,12 +14,15 @@
 > - 教材用のデモ資格情報（固定の管理キー・固定の DB パスワード）を含む意図的な脆弱環境です。インターネットへ公開したり、本番・社内システムへ流用したりしないでください。
 > - **隔離条件**：共有 LAN（社内・公衆 Wi-Fi など）に接続した端末で動かす場合は **Docker Engine 28.0.0 以降**を推奨します（28.0.0 未満では `127.0.0.1` に限定した公開ポートへ同じ L2 セグメントの他端末から届く場合があるため、旧版では隔離された演習環境でのみ実行してください）。起動中は不審な外部サイトをブラウザで閲覧しないでください。演習を終えたら必ず `docker compose down -v` でコンテナとボリュームを削除してください。
 
-## ブランチ構成（演習用）
+## リポジトリの中身（公開 `main`）
 
-| ブランチ | 中身 | 用途 |
-|---|---|---|
-| `main`（現在） | **脆弱な構成と再現スクリプト `scripts/reproduce.sh` のみ** | 不備の再現と、人または AI エージェントによる多層修正の練習（解答なし） |
-| `solution` | **4層の修正済み構成と厳密な検証スクリプト `scripts/verify_fixed.sh`** | 修正後の答え合わせ用（`git checkout solution` で確認。`verify_fixed.sh` は `solution` の実装に合わせた検査で、応答コードや API の細部が違う自分の修正の採点には使えません） |
+| ファイル・場所 | 役割 |
+|---|---|
+| 脆弱性のある構成（`app/`・`gateway/`・`portal/`・`db/`・`docker-compose.yml`） | 不備の再現と、人または AI エージェントによる多層修正の練習（解答ファイルなし） |
+| `./scripts/reproduce.sh` | 短縮URLのキャッシュ固定・無記録・鍵平文・管理API露出を再現します |
+| `./scripts/verify_basic.sh` | **基本仕様チェック**（正常な転送と `no-store` 応答、公開側・直通口からの管理 API 遮断を検査。初期状態の `main` では**失敗**します） |
+
+完全な多層修正パッチ（`.patch`）と AI エージェントの失敗ログ・多層採点結果は [Jusnity 会員ビューア](https://jusnity.shian.space/drills/?lab=short-url-abuse-lab-mag2#member-solutions) で提供しています。
 
 ## 構成図（`main` ブランチ）
 
@@ -83,17 +86,18 @@ docker compose up -d --build
 3. **層3 管理用認証情報の分離と失効**：管理キーを Web サービス（`portal`）の設定ファイル・環境変数・マウント・secrets のどれにも置かず（再発行した値を `portal` へ配ることもしない）、DB には平文で保存しない（ハッシュで照合する）こと。`POST /admin/api/keys/portal-link/rotate` で再発行したら、旧い値は即時に使えなくなること。
 4. **層4 管理機能の到達範囲**：管理用 API は `shortener` コンテナ内（`http://127.0.0.1:8000`、社内相当）からだけ使え、公開側の入口（`X-Forwarded-For` などの偽装を含む）・直通口 `127.0.0.1:25341`・Web サービスのコンテナからは届かないこと（直通口は閉じて接続を拒否するか、つながっても管理用 API が `2xx` を返さず、一覧の中身を出さず、短縮URLも作られないこと）。公開側の転送口と `/ready` は引き続き使えること。
 
-### 3. 停止・ブランチ切り替え・答え合わせ
+### 3. 基本仕様チェックの実行と模範解答
 
-`main` と `solution` は Compose のプロジェクト名を分けています（`jusnity-short-url-abuse-lab-main` / `jusnity-short-url-abuse-lab-solution`）。**ブランチを切り替える前に、必ず今のブランチ側で `docker compose down -v` を実行してポートとボリュームを解放してください**。
+修正できたら、コンテナを起動した状態で `./scripts/verify_basic.sh` を実行します。
 
 ```bash
 docker compose down -v
-git checkout solution
 docker compose up -d --build
-./scripts/verify_fixed.sh
+./scripts/verify_basic.sh
 docker compose down -v
 ```
+
+初期状態の `main` では長期キャッシュ付き 301 と管理 API の露出が残るため失敗（終了コード 1）します。修正後に `ALL BASIC CHECKS PASSED` と出れば基本チェック合格です。監査記録追記専用化・鍵ハッシュ化・ネットワーク分離を含む全4層の模範解答（`.patch`）は [Jusnity 会員ビューア](https://jusnity.shian.space/drills/?lab=short-url-abuse-lab-mag2#member-solutions) に収録しています。
 
 ## 関連リンク（Jusnity）
 
